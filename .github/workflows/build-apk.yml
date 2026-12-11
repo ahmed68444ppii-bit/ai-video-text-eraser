@@ -1,0 +1,57 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Extract project
+        run: unzip -o ai-video-text-eraser.zip -d work
+
+      - name: Build frontend
+        working-directory: work/ai-video-text-eraser/frontend
+        run: |
+          npm install
+          npm run build || npx vite build
+
+      - name: Setup Capacitor Android
+        working-directory: work/ai-video-text-eraser/frontend
+        run: |
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "AI Video Text Eraser" "com.aivideotext.eraser" --web-dir=dist
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: work/ai-video-text-eraser/frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/ai-video-text-eraser.apk
+
+      - name: Upload Release APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: AI Video Text Eraser v1.0.${{ github.run_number }}
+          files: ai-video-text-eraser.apk
